@@ -83,6 +83,7 @@ cargo build --release --bin obnote && cargo xtask app --no-build
 - **Edition & MSRV**（见 `Cargo.toml`）：`edition = "2024"`，`rust-version = "1.89"`。
 - **Dev Profile**：`debug = "line-tables-only"`；所有第三方依赖与 `winc-render` 开启 `opt-level = 2`，保证本地交互与光栅化流畅，同时保持自有 crate 增量编译速度。
 - **Release Profile**：`opt-level = 2`、`lto = "fat"`、`codegen-units = 1`、`strip = true`、`panic = "abort"`（产物 `target/release/obnote` 约 **12 MB**）。`winc-app` 与通用依赖按 `opt-level = "s"` 控体积，热路径 crate（`memchr`、`regex`、`fancy-regex`、`ropey`、`png`、`zune-jpeg`、`image-webp`、`encoding_rs` 等）保持 `opt-level = 2`。
+- **低发热本地快速构建**：日常本地 Release 试装请使用 `--profile release-fast`（`lto = "thin"`、`codegen-units = 16`），完整降温与分级测试基线见 [docs/standards/macos-rust-build-and-sync.md](docs/standards/macos-rust-build-and-sync.md)。
 
 ### 常用命令
 
