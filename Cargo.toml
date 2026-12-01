@@ -179,3 +179,9 @@ opt-level = 2
 
 [profile.release.package.encoding_rs]
 opt-level = 2
+
+# 本地低发热快速 Release 构建：继承 release，改用 thin LTO 与 16 个 codegen units。
+[profile.release-fast]
+inherits = "release"
+lto = "thin"
+codegen-units = 16
