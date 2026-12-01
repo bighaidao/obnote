@@ -13,7 +13,7 @@
 </p>
 
 <p align="center">
-  <a href="./LICENSE"><img alt="License" src="https://img.shields.io/badge/License-Apache%202.0-blue" /></a>
+  <a href="./LICENSE"><img alt="License" src="https://img.shields.io/badge/License-GPL--3.0--or--later-blue" /></a>
   <img alt="Rust" src="https://img.shields.io/badge/Rust-2024-b7410e" />
   <img alt="Platforms" src="https://img.shields.io/badge/Platforms-macOS%20%7C%20Linux%20%7C%20Windows-555" />
 </p>
@@ -33,13 +33,13 @@
 | **Markdown 实时笔记** | Live Preview（光标处自动展开源码）、LaTeX 数学公式、9 类原生 Mermaid 图表、`[[双链跳转]]`、剪贴板粘贴自动存图（支持 `assets/${filename}` 等模板）、大纲 / 目录 TOC、专注模式与打字机模式 |
 | **办公与多格式预览** | Word（`.docx`）、Excel / 表格（`.xlsx` / `.csv` / `.tsv`）、PowerPoint（`.pptx` 纯 Rust 零新依赖拆页预览）、HTML 阅读模式（内存占用 < 5 MB，支持一键在浏览器中打开）、PDF（macOS / Windows 位图渲染 + 大纲 + 缩略图）、EPUB、SVG 与主流图片 |
 | **资料检索与外部接力** | 项目极速全文搜索（原生支持检索 `.docx` 与 `.pptx` 正文）、20 万级文件秒开快搜（Quick Open）、预览栏一键「**用系统默认应用打开**」（方便 PDF 批注或 Office 精排编辑） |
-| **界面与交互** | 16 套内置浅色 / 深色主题、完整简体中文与英文界面、触摸屏与触控板捏合缩放 |
+| **界面与交互** | 16 套内置浅色 / 深色主题（支持自定义 JSON 主题）、完整简体中文与英文界面、触摸屏与触控板捏合缩放 |
 
 ## 基于什么开发（上游致谢）
 
-`obnote` 基于优秀的开源项目 **[Winc](https://github.com/DEEIX-AI/Winc)**（Apache-2.0）开发。
+`obnote` 基于优秀的开源项目 **[Winc](https://github.com/DEEIX-AI/Winc)**（GPL-3.0-or-later；0.2.0 之前版本为 Apache-2.0）开发。
 
-Winc 提供了纯 Rust 桌面窗口与自研 CPU 光栅化渲染底座（macOS 下直接写入 IOSurface），带来了约 **119 ms** 冷启动、约 **50 MB** 内存占用与流畅的超大文件滚动体验。
+Winc 提供了纯 Rust 桌面窗口与 [CPUI](https://github.com/DEEIX-AI/cpui) CPU 光栅化渲染底座（`cpui-render`，macOS 下直接写入 IOSurface），带来了约 **119 ms** 冷启动、约 **50 MB** 内存占用与流畅的超大文件滚动体验。
 
 为了能够持续、低成本地同步上游性能优化与底层修复，`obnote` 采用 **Thin Rebrand（轻量品牌定制）** 策略：
 - 独立产品入口 `obnote`、独立应用图标、独立单实例锁与 URL Scheme（`obnote://`）；
@@ -120,4 +120,4 @@ cargo build --release --bin obnote
 
 ## 许可证
 
-`obnote` 遵循 [Apache License, Version 2.0](LICENSE) 开源协议，并完整保留上游 [DEEIX AI / Winc](https://github.com/DEEIX-AI/Winc) 的 [LICENSE](LICENSE) 与 [NOTICE](NOTICE) 版权声明。
+`obnote` 遵循 [GNU 通用公共许可证第 3 版](LICENSE)或（由你选择）任何更新的版本（Winc 0.2.0 之前的版本以 Apache License 2.0 发布），并完整保留上游 [DEEIX AI / Winc](https://github.com/DEEIX-AI/Winc) 的 [LICENSE](LICENSE) 与 [NOTICE](NOTICE) 版权声明。

@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 use winc_i18n::t;
 
-use crate::app::App;
+use crate::app::{App, NoticeKind};
 
 pub(crate) mod images;
 pub(crate) mod latex;
@@ -49,7 +49,10 @@ impl App {
         match crate::system::open_in_browser(&path) {
             Ok(()) if dirty => self.flash(t!("preview-browser-unsaved")),
             Ok(()) => {}
-            Err(e) => self.flash(t!("preview-browser-failed", error = e.to_string())),
+            Err(e) => self.notify(
+                NoticeKind::Error,
+                t!("preview-browser-failed", error = e.to_string()),
+            ),
         }
     }
 
@@ -102,10 +105,13 @@ impl App {
             return;
         };
         if let Err(e) = crate::system::open_with_default_app(&path) {
-            self.flash(t!(
-                "workspace-open-default-app-failed",
-                error = e.to_string()
-            ));
+            self.notify(
+                NoticeKind::Error,
+                t!(
+                    "workspace-open-default-app-failed",
+                    error = e.to_string()
+                ),
+            );
         }
     }
 }
@@ -122,9 +128,9 @@ pub(crate) struct PreviewState {
     pub(in crate::app) tables: tables::TableJobs,
     /// 表格预览上次绘制的几何：工作表标签、最大滚动距离和列宽缓存。
     pub(crate) table_layout: tables::TableLayout,
-    /// 分栏预览右侧的图片。
+    /// 分栏中的图片预览。
     pub(crate) split: images::SplitPreview,
-    /// Markdown 预览（分栏右侧或仅预览模式）。
+    /// Markdown 预览（分栏或仅预览模式）。
     pub(crate) markdown: markdown::MarkdownPreview,
     /// 当前标签的 PDF 预览。
     pub(crate) pdf: pdf::PdfPreview,
@@ -132,7 +138,7 @@ pub(crate) struct PreviewState {
     pub(crate) latex: latex::LatexBuilds,
     /// macOS `.html` 预览的懒加载原生 WebView；非 HTML 预览或切回源码时为 `None`。
     pub(crate) webview: Option<webview::WebViewState>,
-    /// 分栏预览时源代码一侧占编辑区宽度的比例，取值 0 到 1；`None` 表示各占一半。
+    /// 分栏预览时左侧占分栏前宽度的比例，取值 0 到 1，`None` 表示各占一半。
     ///
     /// 拖动中间的分隔线时改变，所有分栏预览的标签共用该值。
     pub(in crate::app) split_share: Option<f32>,

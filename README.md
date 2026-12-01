@@ -13,7 +13,7 @@
 </p>
 
 <p align="center">
-  <a href="./LICENSE"><img alt="License" src="https://img.shields.io/badge/License-Apache%202.0-blue" /></a>
+  <a href="./LICENSE"><img alt="License" src="https://img.shields.io/badge/License-GPL--3.0--or--later-blue" /></a>
   <img alt="Rust" src="https://img.shields.io/badge/Rust-2024-b7410e" />
   <img alt="Platforms" src="https://img.shields.io/badge/Platforms-macOS%20%7C%20Linux%20%7C%20Windows-555" />
 </p>
@@ -33,13 +33,13 @@
 | **Markdown Notes** | Live Preview (source expands at cursor), LaTeX math, 9 native Mermaid diagram types, `[[wikilinks]]`, automatic clipboard image saving (`assets/${filename}`), outline / TOC, focus mode, and typewriter mode |
 | **Office & Document Previews** | Word (`.docx`), Excel / spreadsheets (`.xlsx`, `.csv`, `.tsv`), PowerPoint (`.pptx` slide-by-slide preview in pure Rust with zero new dependencies), HTML Reader Mode (< 5 MB RAM + one-click "Open in Browser"), PDF (macOS / Windows bitmap rendering + outline + thumbnails), EPUB, SVG, and common image formats |
 | **Search & External Handoff** | Fast project-wide full-text search (natively indexing `.docx` and `.pptx` text content), instant Quick Open across 200k+ files, and a one-click **"Open with default app"** toolbar button for external PDF annotation or full Office editing |
-| **Interface** | 16 built-in light and dark themes, complete English and Simplified Chinese UI, touchscreen & trackpad pinch-to-zoom |
+| **Interface** | 16 built-in light and dark themes (plus custom JSON themes), complete English and Simplified Chinese UI, touchscreen & trackpad pinch-to-zoom |
 
 ## Upstream Attribution
 
-`obnote` is built on top of **[Winc](https://github.com/DEEIX-AI/Winc)** (Apache-2.0).
+`obnote` is built on top of **[Winc](https://github.com/DEEIX-AI/Winc)** (GPL-3.0-or-later; versions before 0.2.0 were Apache-2.0).
 
-Winc provides the pure-Rust desktop shell and custom CPU rasterizer (writing directly to `IOSurface` on macOS) that power the ~119 ms cold start, ~50 MB memory footprint, and smooth scrolling in huge files.
+Winc provides the pure-Rust desktop shell and [CPUI](https://github.com/DEEIX-AI/cpui) CPU rasterizer (`cpui-render`, writing directly to `IOSurface` on macOS) that power the ~119 ms cold start, ~50 MB memory footprint, and smooth scrolling in huge files.
 
 To track upstream performance and bug fixes cleanly, `obnote` uses a **Thin Rebrand** strategy:
 - Dedicated `obnote` binary, custom note icon, isolated single-instance lock, and `obnote://` URL scheme;
@@ -120,4 +120,4 @@ Add the following to `config.json` to disable developer modules (Git, terminal, 
 
 ## License
 
-`obnote` is licensed under the [Apache License, Version 2.0](LICENSE), preserving the original [LICENSE](LICENSE) and [NOTICE](NOTICE) attribution to [DEEIX AI / Winc](https://github.com/DEEIX-AI/Winc).
+`obnote` is licensed under the [GNU General Public License, version 3](LICENSE) or (at your option) any later version (versions before Winc 0.2.0 were Apache-2.0), preserving the original [LICENSE](LICENSE) and [NOTICE](NOTICE) attribution to [DEEIX AI / Winc](https://github.com/DEEIX-AI/Winc).

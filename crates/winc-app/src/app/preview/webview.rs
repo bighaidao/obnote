@@ -118,8 +118,7 @@ impl App {
             || self.motion.bar_card.motion.is_some()
             || self.search_dialog.open
             || self.motion.search_card.motion.is_some()
-            || self.notice.text.is_some()
-            || self.notice.leaving.is_some()
+            || !self.notices.cards().is_empty()
             || self.jumps.name_hint.is_some()
             || self.preview.markdown.suggest.at.is_some()
             || self.git.changes.popup.is_some()

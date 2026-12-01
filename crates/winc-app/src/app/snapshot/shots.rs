@@ -10,6 +10,53 @@ use super::*;
 #[cfg(unix)]
 use winc_editor::format::Task;
 
+/// 截图：Astro 的 frontmatter、模板与内嵌脚本样式。
+#[test]
+#[ignore = "截图，手动运行"]
+fn snapshot_astro_syntax() {
+    let dir = sample_folder("shot-astro");
+    let file = dir.join("page.astro");
+    std::fs::write(
+        &file,
+        "---\nimport Layout from '../layouts/Layout.astro';\n\ninterface Props {\n  title: string;\n}\n\nconst { title } = Astro.props;\n---\n\n<Layout title={title}>\n  <!-- HTML 注释 -->\n  <h1 class=\"title\">{title}</h1>\n  <script>const n = 1;</script>\n  <style>.title { color: #ff5d01; }</style>\n</Layout>\n",
+    )
+    .unwrap();
+
+    let mut app = app_with(&file, true);
+    shoot(&mut app, "astro-syntax");
+
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// 截图：Liquid 与 Nunjucks 的模板标签、过滤器、模板注释与之外的 HTML。
+///
+/// `cargo test -p winc-app snapshot_template_syntax -- --ignored`
+#[test]
+#[ignore = "截图，手动运行"]
+fn snapshot_template_syntax() {
+    let dir = sample_folder("shot-template");
+    let samples = [
+        (
+            "page.liquid",
+            "{% comment %}\n  商品列表\n{% endcomment %}\n<ul class=\"products\">\n  {%- for product in collection.products limit: 4 -%}\n    <li>{{ product.title | upcase }} - {{ product.price | money }}</li>\n  {%- endfor -%}\n</ul>\n{% # 行内注释 %}\n<input {% if checked %}checked{% endif %} type=\"checkbox\">\n",
+        ),
+        (
+            "base.njk",
+            "{# 页面布局 #}\n{% extends \"layout.njk\" %}\n{% set items = [\n  'a', 'b'\n] %}\n{% block content %}\n  <h1>{{ title | default(\"Home\") }}</h1>\n  {% if user and not user.guest %}<p>{{ user.name }}</p>{% endif %}\n{% endblock %}\n",
+        ),
+    ];
+    for (name, text) in samples {
+        let file = dir.join(name);
+        std::fs::write(&file, text).unwrap();
+        for dark in [false, true] {
+            let mut app = app_with(&file, dark);
+            let theme = if dark { "dark" } else { "light" };
+            shoot(&mut app, &format!("template-{name}-{theme}"));
+        }
+    }
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
 #[test]
 #[ignore = "截图，手动运行"]
 fn snapshot_placeholder() {
@@ -78,8 +125,7 @@ fn snapshot_line_icons() {
 
     for (tag, dark) in [("light", false), ("dark", true)] {
         let p = Palette::for_dark(dark);
-        let mut renderer =
-            Renderer::offscreen(10.0 * 32.0, 32.0, 4.0, p.sidebar_bg, None, None).unwrap();
+        let mut renderer = Renderer::offscreen(10.0 * 32.0, 32.0, 4.0, p.sidebar_bg).unwrap();
         renderer.draw(|frame| {
             let all = Rect::new(0.0, 0.0, 10.0 * 32.0, 32.0);
             frame.rect(all, p.sidebar_bg);
@@ -96,7 +142,7 @@ fn snapshot_line_icons() {
         std::fs::create_dir_all(&dir).unwrap();
         write_png(
             &dir.join(format!("icons-{tag}.png")),
-            renderer.image().unwrap(),
+            renderer.snapshot().unwrap(),
         )
         .unwrap();
     }
@@ -151,10 +197,7 @@ fn snapshot_top_left() {
         app.run(Command::Insert("123".into()));
         for (state, visible) in [("open", true), ("closed", false)] {
             app.set_sidebar(visible);
-            app.frame.renderer = Some(
-                Renderer::offscreen(SIZE.0, SIZE.1, ZOOM, app.palette.frame_bg, None, None)
-                    .unwrap(),
-            );
+            app.frame.renderer = Some(offscreen(&app, SIZE, ZOOM));
             paint(&mut app);
             let mut renderer = app.frame.renderer.take().unwrap();
             renderer.draw(|frame| {
@@ -164,10 +207,10 @@ fn snapshot_top_left() {
                     let x = TRAFFIC_LIGHT_LEFT + i as f32 * 23.0;
                     let y = ISLAND_MARGIN + (TOP_BAR - 14.0) / 2.0;
                     let circle = Rect::new(x, y, 14.0, 14.0);
-                    frame.rect_clipped(circle, Color::hex(color), 7.0, circle);
+                    frame.rect_clipped(circle, 7.0, Color::hex(color), circle);
                 }
             });
-            let image = renderer.image().unwrap();
+            let image = renderer.snapshot().unwrap();
             let (w, h) = ((CROP.0 * ZOOM) as usize, (CROP.1 * ZOOM) as usize);
             let pixels = image
                 .pixels
@@ -175,7 +218,7 @@ fn snapshot_top_left() {
                 .take(h)
                 .flat_map(|row| row[..w].iter().copied())
                 .collect();
-            let crop = Image {
+            let crop = Snapshot {
                 pixels,
                 width: w as u32,
                 height: h as u32,

@@ -127,7 +127,7 @@ impl App {
                 self.open_folder(&target.path);
                 continue;
             }
-            self.open_path(&target.path);
+            self.open_path_or_new(&target.path);
             self.note_opened_file(&target.path);
             if let Some(line) = target.line {
                 self.jump_to(line, target.col.unwrap_or(0), 0);
@@ -136,10 +136,26 @@ impl App {
         self.raise();
     }
 
-    /// 窗口是否完全看不见（见 `occluded`）；看得见时，或者测量时（窗口透明，系统当它看不见）
-    /// 为假。
+    /// 窗口是否完全不可见（见 `occluded`、`minimized`）；测量时为假：窗口透明，系统将其视为
+    /// 不可见，但仍需绘制。
     pub(in crate::app) fn unseen(&self) -> bool {
-        self.window.occluded && !self.frame.bench.silent()
+        (self.window.occluded || self.window.minimized) && !self.frame.bench.silent()
+    }
+
+    /// 窗口尺寸变化后记录窗口是否最小化（见 `WindowState::minimized`），返回是否最小化。
+    ///
+    /// 最小化时暂停显示链接：Windows 上显示链接仍随合成器的刷新回调，最小化期间不绘制，没有
+    /// 一帧会将其暂停。
+    pub(super) fn note_minimized(&mut self) -> bool {
+        let size = (self.window.handle.as_ref()).map(|window| window.inner_size());
+        self.window.minimized = size.is_some_and(|size| size.width == 0 || size.height == 0);
+        #[cfg(any(target_os = "macos", windows))]
+        if self.window.minimized
+            && let Some(link) = &mut self.frame.display_link
+        {
+            link.set_running(false);
+        }
+        self.window.minimized
     }
 
     /// 窗口变得完全看不见或又看得见（`WindowEvent::Occluded`）。
@@ -154,9 +170,9 @@ impl App {
         }
     }
 
-    /// 本窗口的字体和字形缓存，给之后新开的窗口共用；还没有渲染器时为 `None`。
-    pub(crate) fn shared_glyphs(&self) -> Option<winc_render::SharedGlyphs> {
-        self.frame.renderer.as_ref().map(Renderer::shared_glyphs)
+    /// 本窗口的字体和字形缓存，给之后新开的窗口共用。
+    pub(crate) fn fonts(&self) -> FontSystem {
+        self.frame.fonts.clone()
     }
 
     /// 把窗口切到前台：关着的重新显示，最小化的还原。
@@ -173,7 +189,7 @@ impl App {
             #[cfg(not(all(unix, not(target_os = "macos"))))]
             let activated = false;
             if !activated {
-                window.focus_window();
+                focus_window(window);
             }
         }
         self.request_redraw();
@@ -229,14 +245,34 @@ impl App {
 
     /// 窗口是否处于全屏；隐藏的窗口不算。
     pub(crate) fn is_fullscreen(&self) -> bool {
-        let window = self.window.handle.as_ref().filter(|_| !self.window.hidden);
-        window.is_some_and(|window| window.fullscreen().is_some())
+        self.window.fullscreen && !self.window.hidden
+    }
+
+    /// 按系统窗口更新 [`WindowState::fullscreen`]；进入、退出全屏都会改变窗口大小，在窗口大小
+    /// 改变时调用。
+    pub(in crate::app) fn sync_fullscreen(&mut self) {
+        let window = self.window.handle.as_ref();
+        self.window.fullscreen = window.is_some_and(|window| window.fullscreen().is_some());
     }
 
     /// 让窗口进入全屏；macOS 上窗口独占一个桌面空间。
     pub(crate) fn enter_fullscreen(&self) {
         if let Some(window) = &self.window.handle {
             window.set_fullscreen(Some(winit::window::Fullscreen::Borderless(None)));
+        }
+    }
+
+    /// 进入或退出全屏（命令「切换全屏」）。
+    ///
+    /// macOS 上「窗口」菜单的「进入全屏幕」（`⌃⌘F`）先于键位表收到按键，由 `AppKit` 切换，
+    /// 不经过这里；命令面板和自定义的快捷键经过这里。
+    pub(in crate::app) fn toggle_fullscreen(&self) {
+        if self.is_fullscreen() {
+            if let Some(window) = &self.window.handle {
+                window.set_fullscreen(None);
+            }
+        } else {
+            self.enter_fullscreen();
         }
     }
 
@@ -259,7 +295,7 @@ impl App {
         self.redraw();
         if let Some(window) = &self.window.handle {
             window.set_visible(true);
-            window.focus_window();
+            focus_window(window);
         }
     }
 
@@ -283,6 +319,8 @@ impl App {
     ///
     /// 窗口尺寸、面板宽度、标签或预览状态变化后调用；面板跟着焦点关闭也在这一步完成。
     pub(crate) fn relayout(&mut self) {
+        self.sync_editor_terminal_focus();
+        self.track_recent_tabs();
         self.note_terminal_tab_position();
         self.sync_project_offer();
         // 面板打开以后换了标签（⌘W、切换标签、后退前进、新建文件）：面板里的符号、书签、用法
@@ -303,6 +341,7 @@ impl App {
         if self.bars.goto_input.is_some() && self.focus != Focus::Prompt {
             self.bars.goto_input = None;
         }
+        self.drop_moved_chord();
         // 切换到不能替换的标签时收起替换。
         if self.bars.find.replace_open && !self.can_replace() {
             self.bars.find.replace_open = false;
@@ -357,6 +396,7 @@ impl App {
             self.layout.search.y += crate::app::diff::diff_top(view);
         }
 
+        self.place_git_panel();
         self.place_terminal();
         self.place_window_controls();
         self.place_panes();
@@ -377,16 +417,42 @@ impl App {
         }
         self.sync_wrap();
         self.sync_terminal();
+        // 新建、重开的终端标签此时才有名字。
+        self.sync_terminal_editor_titles();
+        self.prepare_combined();
     }
 
     /// 在编辑区里放置随当前标签变化的部分：标签栏右端的按钮、分栏预览、合并的两侧、缩略图。
     pub(in crate::app) fn place_editor_parts(&mut self) {
+        self.place_terminal_return();
         self.place_preview_button();
         self.place_browser_button();
         self.place_external_app_button();
+        self.place_run_button();
         self.place_split();
         self.place_merge_panes();
         self.place_minimap();
+    }
+
+    /// 当前标签是终端或日志时，在标签栏右端留出「移至面板」按钮；终端自己的标签栏不绘制。
+    fn place_terminal_return(&mut self) {
+        let l = &mut self.layout;
+        l.terminal_return = Rect::default();
+        let movable = self
+            .editor
+            .active()
+            .is_some_and(|doc| doc.terminal || doc.log.is_some());
+        if !movable || l.tabs.w < BUTTON * 3.0 {
+            return;
+        }
+        let bar = l.tabs;
+        l.terminal_return = Rect::new(
+            bar.right() - BUTTON,
+            bar.y + (bar.h - BUTTON) / 2.0,
+            BUTTON,
+            BUTTON,
+        );
+        l.tabs.w -= BUTTON + TAB_GAP;
     }
 
     /// 当前文件能预览（SVG）时，在标签栏右端留出「源代码 / 分栏 / 预览」三个按钮，标签栏
@@ -416,24 +482,34 @@ impl App {
     /// 当前文件是网页（`App::browser_page`）时，在标签栏右端留出「在浏览器中打开」按钮，标签栏
     /// 让出该处；出现、消失的动画同预览切换。
     fn place_browser_button(&mut self) {
-        let share = self
-            .motion
-            .module_fx
-            .browser
-            .share(self.browser_page().is_some());
+        let fx = &self.motion.module_fx;
+        let share = fx.browser.share(self.browser_page().is_some());
+        self.layout.browser = self.take_tab_button(share);
+    }
+
+    /// 当前文件能在终端中运行（`App::may_run_active_file`）时，在标签栏右端留出「运行当前文件」
+    /// 按钮，标签栏让出该处；出现、消失的动画同预览切换。
+    fn place_run_button(&mut self) {
+        let fx = &self.motion.module_fx;
+        let share = fx.run_file.share(self.may_run_active_file());
+        self.layout.run_file = self.take_tab_button(share);
+    }
+
+    /// 在标签栏右端按出现的比例 `share`（0 到 1）留出一个按钮，标签栏让出该处，返回按钮的位置；
+    /// 按钮不显示或标签栏过窄时返回空矩形。
+    fn take_tab_button(&mut self, share: f32) -> Rect {
         let l = &mut self.layout;
-        l.browser = Rect::default();
         if share <= 0.0 || l.tabs.w < BUTTON * 4.0 {
-            return;
+            return Rect::default();
         }
         let (tabs, w) = (l.tabs, BUTTON * share);
-        l.browser = Rect::new(
+        l.tabs.w -= (BUTTON + TAB_GAP) * share;
+        Rect::new(
             tabs.right() - w,
             tabs.y + (tabs.h - BUTTON) / 2.0,
             w,
             BUTTON,
-        );
-        l.tabs.w -= (BUTTON + TAB_GAP) * share;
+        )
     }
 
     /// 当前文件处于本机预览或只读视图（`App::default_app_file`）时，在标签栏右端留出
@@ -465,10 +541,6 @@ impl App {
             || matches!(self.pointer.drag, Drag::SplitDivider { .. })
     }
 
-    /// 分栏预览：编辑区左右分开，左边是行号栏和文字，右边画预览，中间一道分隔线。
-    ///
-    /// 左边占的比例按 `split_share`（默认各占一半），两边都至少留 `SPLIT_MIN`；编辑区太窄、
-    /// 两边都放不下 `SPLIT_MIN` 时不分，只显示源代码。
     fn place_minimap(&mut self) {
         // 编辑区窄于该宽度时不显示（逻辑像素）：优先留给代码。
         const MINIMAP_MIN: f32 = 480.0;
@@ -480,7 +552,7 @@ impl App {
                 && doc.diff.is_none()
                 && doc.log.is_none()
                 && doc.preview_mode() != winc_editor::PreviewMode::Preview
-        });
+        }) && !self.combined_active();
         let l = &mut self.layout;
         if self.config.minimap != Some(true) || !shows_code || l.editor.w < MINIMAP_MIN {
             return;
@@ -494,6 +566,11 @@ impl App {
         );
     }
 
+    /// 分栏预览：编辑区左右分开，一边是行号栏和文字，另一边画预览，中间一道分隔线。预览默认在
+    /// 右边，`split_preview_left` 为真时在左边。
+    ///
+    /// 左边占的比例按 `split_share`（默认各占一半），两边都至少留 `SPLIT_MIN`。编辑区太窄、
+    /// 两边都放不下 `SPLIT_MIN` 时不分，只显示源代码。
     fn place_split(&mut self) {
         // 分栏时每一半的最小宽度（逻辑像素，取自调参）。
         const SPLIT_MIN: f32 = 240.0;
@@ -516,17 +593,33 @@ impl App {
             2.0 * GRIP + 1.0,
             l.editor.h,
         );
-        let shrink = l.editor.w - left;
-        l.split = Rect::new(
-            l.editor.x + left + 1.0,
-            l.editor.y,
-            shrink - 1.0,
-            l.editor.h,
-        );
-        l.editor.w = left;
+        let (editor_width, shrink) = if self.config.split_preview_left == Some(true) {
+            l.split = Rect::new(l.editor.x, l.editor.y, left, l.editor.h);
+            let shift = left + 1.0;
+            let width = l.editor.w - shift;
+            l.editor.x += shift;
+            l.gutter.x += shift;
+            l.text.x += shift;
+            if l.search.h > 0.0 {
+                // 编辑区右边缘不变，横向空间不足时收窄查找条。
+                let search_width = l.search.w.min(width - SCROLLBAR_HIT - 16.0);
+                l.search.x += l.search.w - search_width;
+                l.search.w = search_width;
+            }
+            (width, shift)
+        } else {
+            let shrink = l.editor.w - left;
+            l.split = Rect::new(
+                l.editor.x + left + 1.0,
+                l.editor.y,
+                shrink - 1.0,
+                l.editor.h,
+            );
+            l.search.x -= shrink;
+            (left, shrink)
+        };
+        l.editor.w = editor_width;
         l.text.w = (l.text.w - shrink).max(0.0);
-        // 查找条贴着编辑区右边。
-        l.search.x -= shrink;
     }
 
     /// 终端面板开着时从编辑区卡片下面切出一张卡片：编辑区变矮，两张卡片之间留间距，间距里可以上下拖
@@ -697,9 +790,9 @@ impl App {
     /// 向渲染器声明下一帧的底色矩形（`view::base`），使其随窗口背景色一趟绘制。
     ///
     /// 同时让渲染器的背景图与配置一致（见 `App::sync_wallpaper`）。
-    pub(in crate::app) fn declare_base(&mut self, renderer: &mut winc_render::Renderer) {
+    pub(in crate::app) fn declare_base(&mut self, renderer: &mut cpui_render::Renderer) {
         self.sync_wallpaper(renderer);
-        let (window, scale) = (self.layout.window, renderer.scale_factor());
+        let (window, scale) = (self.layout.window, renderer.scale());
         if self.settings_reuses_base(window, scale) {
             // 滚动设置页时由保存的快照覆盖整个窗口，无需先填充背景。
             renderer.cover_next_frame(window);
@@ -782,6 +875,12 @@ impl App {
             self.retry_frame(started);
             return;
         }
+        #[cfg(windows)]
+        if std::mem::take(&mut self.window.cloaked)
+            && let Some(window) = &self.window.handle
+        {
+            crate::windows::set_cloaked(window, false);
+        }
         if self.frame.frame_log.enabled()
             && let Some(window) = &self.window.handle
         {
@@ -809,6 +908,10 @@ impl App {
         // 因此不能直接置 `dirty`，否则绘制频率会远高于刷新率。
         self.schedule_frame(started);
         self.update_ime_area();
+        #[cfg(target_os = "macos")]
+        self.publish_selection();
+        #[cfg(target_os = "linux")]
+        self.share_primary_selection();
         self.after_terminal_frame();
         self.frame.presented += 1;
 
@@ -877,9 +980,7 @@ impl App {
             }
             Next::Terminal => self.toggle_terminal(),
             Next::Search(query) => {
-                self.open_global_search(false);
-                self.panels.global.query.set_text(&query);
-                self.global_changed(true);
+                self.show_global_search(false, Some(query));
             }
             Next::QuickOpen => self.open_picker(),
             Next::Find(query) => {
@@ -940,12 +1041,23 @@ pub(in crate::app) fn frame_interval(window: &Window) -> Duration {
     Duration::from_micros(1_000_000_000 / u64::from(millihertz))
 }
 
+/// 请系统把窗口 `window` 切到前台。
+///
+/// Windows 上不使用 `Window::focus_window`：该方法先模拟按下 Alt 键，会使其他进程转让来的前台
+/// 权限失效（见 `crate::windows::focus_window`）。
+fn focus_window(window: &Window) {
+    #[cfg(windows)]
+    crate::windows::focus_window(window);
+    #[cfg(not(windows))]
+    window.focus_window();
+}
+
 /// 系统窗口及其状态：窗口句柄、是否有焦点、是否隐藏、是否由应用绘制窗口按钮、保存的位置。
 pub struct WindowState {
     pub(in crate::app) handle: Option<Arc<Window>>,
     /// 是否由应用绘制标题栏和窗口按钮（见 `lifecycle::title_bar`）。
     pub(crate) controls: bool,
-    pub(in crate::app) focused: bool,
+    pub(crate) focused: bool,
     /// 窗口是否已关闭（隐藏）而应用仍在运行。
     ///
     /// macOS 上关闭窗口不退出应用，点击程序坞中的图标时重新显示窗口。
@@ -958,9 +1070,24 @@ pub struct WindowState {
     pub(in crate::app) frame_due: Option<Instant>,
     /// 窗口是否完全不可见（被遮挡、最小化或位于其他桌面）；不可见时不绘制，窗口画面标记为可清除。
     pub(in crate::app) occluded: bool,
+    /// 窗口是否因最小化而尺寸为 0：Windows 上最小化时如此，且不发出 `WindowEvent::Occluded`。
+    /// 为真时同样不绘制，也不按 0 尺寸重新排版：按 0 尺寸排版的一帧会改变各区域的滚动位置。
+    pub(in crate::app) minimized: bool,
     /// 关闭时窗口处于全屏：退出全屏完成后再隐藏（见 `App::hide_window`）。
     #[cfg(target_os = "macos")]
     pub(in crate::app) hide_after_fullscreen: bool,
+    /// 已公开给辅助功能接口的选区（见 `App::publish_selection`）；尚未公开或已撤下时为 `None`。
+    #[cfg(target_os = "macos")]
+    pub(in crate::app) published: Option<crate::app::selected::Picked>,
+    /// 最近一次写入 PRIMARY 选区的选区（见 `App::share_primary_selection`）；尚未写入时为 `None`。
+    #[cfg(any(target_os = "linux", test))]
+    pub(in crate::app) primary: Option<crate::app::selected::Picked>,
+    /// 窗口是否仍处于启动时的遮蔽状态（见 `crate::windows::show_cloaked`）；第一帧提交后解除。
+    #[cfg(windows)]
+    pub(in crate::app) cloaked: bool,
+    /// 窗口是否全屏，窗口大小改变时更新（见 `App::sync_fullscreen`）。全屏时应用绘制的标题栏
+    /// 不显示窗口按钮，也不能拖动窗口或改变窗口大小。
+    pub(in crate::app) fullscreen: bool,
 }
 
 impl Default for WindowState {
@@ -973,8 +1100,16 @@ impl Default for WindowState {
             frame: None,
             frame_due: None,
             occluded: false,
+            minimized: false,
             #[cfg(target_os = "macos")]
             hide_after_fullscreen: false,
+            #[cfg(target_os = "macos")]
+            published: None,
+            #[cfg(any(target_os = "linux", test))]
+            primary: None,
+            #[cfg(windows)]
+            cloaked: false,
+            fullscreen: false,
         }
     }
 }

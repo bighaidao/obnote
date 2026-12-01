@@ -6,7 +6,7 @@
 
 ## 1. 项目定位与设计原则
 
-`obnote` 是基于 [Winc](https://github.com/DEEIX-AI/Winc)（Apache-2.0）演进而来的**纯 Rust、零 WebView 本地个人知识库与办公资料管理器（Obsidian-lite）**。
+`obnote` 是基于 [Winc](https://github.com/DEEIX-AI/Winc)（GPL-3.0-or-later；0.2.0 之前版本为 Apache-2.0）演进而来的**纯 Rust、零 WebView 本地个人知识库与办公资料管理器（Obsidian-lite）**。
 
 - **核心工作流**：以本地文件夹为 Vault，聚焦日常写作、阅读与资料检索：
   - **Markdown 笔记**：Live Preview（光标处展开源码）、LaTeX 公式、9 类原生 Mermaid 图表、`[[双链跳转]]`、剪贴板自动存图（`assets/${filename}`）、大纲 TOC、专注/打字机模式。
@@ -24,7 +24,7 @@
 为保证长期低成本同步上游改进，`obnote` 严格采用**薄改名（Thin Rebrand）**策略：
 
 1. **严禁重命名内部 `winc-*` Crate**：
-   - `crates/winc-core`、`winc-editor`、`winc-preview`、`winc-render`、`winc-app`、`winc-config`、`winc-typeset`、`winc-backend` 等内部 crate 名称**保持不变**。
+   - `crates/winc-core`、`winc-editor`、`winc-preview`、`winc-search`、`winc-app`、`winc-config`、`winc-typeset`、`winc-backend` 等内部 crate 名称**保持不变**。
    - 仅对外品牌、二进制名（`obnote`）、配置目录（`obnote`）、单实例锁（`obnote`）、URL Scheme（`obnote://`）、图标与应用元数据做改名隔离。
 2. **上游只读同步**：
    - `upstream` 远端固定指向 `https://github.com/DEEIX-AI/Winc.git`，保持只读（严禁向 `upstream` 推送）。
@@ -41,10 +41,11 @@
 | Crate | 职责 | 关键依赖关系 |
 | :--- | :--- | :--- |
 | `crates/winc` | 二进制入口（产出 `[[bin]] name = "obnote"`） | 仅依赖 `winc-app` |
-| `crates/winc-app` | 窗口生命周期、布局、事件分发、UI 绘制与视图状态 | 依赖 `winc-editor`、`winc-preview`、`winc-render`、`winc-config` 等 |
-| `crates/winc-editor` | 文档模型、Rope 文本存储、磁盘读写、Git、项目全文搜索 | 依赖 `winc-core`、`winc-preview`、`winc-backend` |
+| `crates/winc-app` | 窗口生命周期、布局、事件分发、UI 绘制与视图状态 | 依赖 `winc-editor`、`winc-preview`、`cpui-render`、`cpui-icons`、`winc-config` 等 |
+| `crates/winc-editor` | 文档模型、Rope 文本存储、磁盘读写、Git、项目搜索编排 | 依赖 `winc-core`、`winc-preview`、`winc-search`、`winc-backend` |
+| `crates/winc-search` | 并行项目全文搜索与文件扫描（含 `.docx`/`.pptx` 正文提取） | 依赖 `winc-preview`、`winc-backend` |
 | `crates/winc-preview` | Markdown/HTML/DOCX/PPTX/XLSX/EPUB/PDF/SVG/图片解析与转换 | 纯数据解析层，不依赖 `winc-app` |
-| `crates/winc-render` | 纯 CPU 逐像素光栅化合成器与字体排版渲染 | 被 `winc-app` 调用 |
+| `cpui-render` / `cpui-icons` *(外部)* | [CPUI](https://github.com/DEEIX-AI/cpui) 纯 CPU 逐像素光栅化合成器与图标库 | 被 `winc-app` 调用 |
 | `crates/winc-typeset` | 段落排版、行内样式、LaTeX/Mermaid 布局 | 被 `winc-app` / `winc-preview` 使用 |
 | `crates/winc-config` | 配置读写、状态持久化、原子落盘与便携模式目录解析 | 基础配置层 |
 | `crates/winc-i18n` | Fluent 多语言文案（`en-US` / `zh-CN`） | 被 `winc-app` 使用 |
@@ -57,7 +58,7 @@
 - **配置与状态目录**：`crates/winc-config/src/files.rs`、`crates/winc-config/src/state.rs`
 - **品牌、进程锁与 URL Scheme**：`crates/winc-app/src/instance.rs`、`crates/winc-app/src/cli.rs`、`crates/winc-app/src/layout/settings/about.rs`、`crates/winc-app/src/app/lifecycle/events.rs`、`crates/winc-app/src/lib.rs`
 - **图标与启动动画**：`crates/winc-app/assets/icon.svg`、`crates/winc-app/assets/winc.ico`、`crates/winc-app/src/app/setup.rs`
-- **预览扩展与全文搜索**：`crates/winc-preview/src/pptx.rs`、`crates/winc-preview/src/zip.rs`、`crates/winc-editor/src/document.rs`、`crates/winc-editor/src/document/disk.rs`、`crates/winc-editor/src/workspace/project_search/scan.rs`、`crates/winc-app/src/app/preview.rs`、`crates/winc-app/src/app/preview/markdown.rs`
+- **预览扩展与全文搜索**：`crates/winc-preview/src/pptx.rs`、`crates/winc-preview/src/zip.rs`、`crates/winc-editor/src/document.rs`、`crates/winc-editor/src/document/disk.rs`、`crates/winc-search/src/scan.rs`、`crates/winc-app/src/app/preview.rs`、`crates/winc-app/src/app/preview/markdown.rs`
 - **打包与发布配置**：`release/common/config.mjs`、`release/macos/package.sh`、`xtask/src/dmg.rs`、`xtask/src/bench.rs`
 - **项目文档**：`README.md`、`README.zh-CN.md`、`AGENTS.md`、`docs/index.md`、`docs/architecture/obnote-blueprint.md`
 
@@ -136,7 +137,7 @@ cargo xtask bench
    - 保持空载物理内存 `<= 50 MB`、二进制体积紧凑。
    - 新增文件格式预览或索引功能优先复用 `winc-preview` 现有基础设施（如 `zip::Archive`、`ooxml`、`roxmltree`、`from_html`），避免引入重型依赖。
 3. **开源协议合规**：
-   - 严禁删除或篡改根目录 `LICENSE` 与 `NOTICE`（Apache-2.0 对 DEEIX AI / Winc 的署名）。
+   - 严禁删除或篡改根目录 `LICENSE` 与 `NOTICE`（GPL-3.0-or-later 及对 DEEIX AI / Winc / CPUI 的署名）。
 4. **配置与状态目录**：
    - **macOS**：`~/Library/Application Support/obnote/config.json`（及同目录下 `state.json`）
    - **Linux**：`$XDG_CONFIG_HOME/obnote/config.json` 或 `~/.config/obnote/config.json`

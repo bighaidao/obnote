@@ -7,9 +7,9 @@ use std::borrow::Cow;
 
 use winc_core::edit::{self, EditKind, EditOptions, Transaction};
 use winc_core::text::Aligned;
-use winc_core::transform::{self, Case};
+use winc_core::transform::{self, Case, JsonLayout};
 use winc_core::{Lines, Restored, Selection, movement};
-use winc_syntax::Language;
+use winc_syntax::{Language, LineState};
 
 use crate::Document;
 use crate::editing::folding::Tracked;
@@ -130,6 +130,13 @@ pub enum Command {
         /// 是否向下复制。
         down: bool,
     },
+    /// 把选中的文字拖放到位置 `at`（字符偏移）：`copy` 为真时复制，否则移动。
+    DropText {
+        /// 放下的位置（字符偏移）。
+        at: usize,
+        /// 是否复制，而不是移动。
+        copy: bool,
+    },
     /// 改变选区的大小写；没有选区时改变光标所在的词。
     ChangeCase(Case),
     /// 交换光标两侧的两个字素；光标在行尾时交换行末的两个字素。
@@ -156,6 +163,11 @@ pub enum Command {
         /// 是否转换整个文件。
         whole: bool,
     },
+    /// 按排版方式美化或压缩 JSON。
+    ///
+    /// 转换各个选区；没有选区时转换整个文件（文件是一个 JSON 值时），
+    /// 否则转换光标所在行中包住光标的 JSON。无法转换的选区不变，原因见 [`Document::json_problem`]。
+    ReformatJson(JsonLayout),
     /// 跳到配对的括号（`⇧⌘\`）。
     JumpToBracket,
     /// 扩大选区（`⌃⇧⌘→`）。
@@ -410,17 +422,50 @@ impl Document {
         }
     }
 
+    /// 返回切换注释时处理的选区和注释所用的语言（选区第一行所在那段代码的语言）。
+    ///
+    /// Astro frontmatter 两端的 `---` 分隔行不参与：选区从开头的分隔行开始时从下一行算起，从
+    /// frontmatter 中开始时到结束的分隔行之前为止。分隔行注释后 frontmatter 不再闭合，之后的
+    /// 模板会被当作 TypeScript。选区只含分隔行时选区为 `None`。
+    fn comment_scope(&self, sel: Selection) -> (Option<Selection>, &'static Language) {
+        let text = &self.text;
+        let language = self.highlighter.language();
+        let state = |line| self.highlighter.peek_state(text, line, COMMENT_SCAN);
+        let (mut first, mut last) = edit::selected_lines(text, sel);
+        let mut start = state(first);
+        if start == Some(LineState::Start) && is_fence(text, first) {
+            first += 1;
+            start = state(first);
+        }
+        let code = start
+            .and_then(LineState::embedded_language)
+            .unwrap_or(language);
+        if start.is_some_and(LineState::in_frontmatter) {
+            let closes = |line| {
+                is_fence(text, line)
+                    && state(line).is_some_and(|s| s.in_frontmatter() && !s.is_quoted())
+            };
+            if let Some(close) = (first..=last).find(|&line| closes(line)) {
+                last = close.saturating_sub(1);
+            }
+        }
+        let target = if first > last || first >= text.line_count() {
+            None
+        } else if (first, last) == edit::selected_lines(text, sel) {
+            Some(sel)
+        } else {
+            Some(Selection::new(text.line_start(first), text.line_end(last)))
+        };
+        (target, code)
+    }
+
     /// 把编辑类命令转换为事务；命令没有产生修改时返回 `None`。
     pub(crate) fn transaction(&self, command: &Command, tab_width: usize) -> Option<Transaction> {
         let text = &self.text;
         let sel = self.selection;
         let language = self.highlighter.language();
         let line_ending = self.line_ending.as_str();
-        // 注释按选区所在那段代码的语言。
-        let first = text.pos_to_line_col(sel.from()).0;
-        let code = (self.highlighter.peek_state(text, first, COMMENT_SCAN))
-            .and_then(winc_syntax::LineState::embedded_language)
-            .unwrap_or(language);
+        let (comment_target, code) = self.comment_scope(sel);
         let options = EditOptions {
             tab_width,
             indent_unit: self.indent().unit(),
@@ -459,10 +504,19 @@ impl Document {
             Command::Indent => Some(edit::indent(text, sel, &options)),
             Command::IndentLines => Some(edit::indent_lines(text, sel, &options)),
             Command::Outdent => edit::outdent(text, sel, &options),
-            Command::ToggleComment => edit::toggle_comment(text, sel, &options),
+            Command::ToggleComment => {
+                let target = comment_target?;
+                let mut transaction = edit::toggle_comment(text, target, &options)?;
+                if target != sel {
+                    transaction.before = sel;
+                    transaction.after = edit::shift_selection(sel, &transaction.changes);
+                }
+                Some(transaction)
+            }
             Command::DeleteLine => edit::delete_lines(text, sel),
             &Command::MoveLines { down } => edit::move_lines(text, sel, down),
             &Command::CopyLines { down } => Some(edit::copy_lines(text, sel, down, &options)),
+            &Command::DropText { at, copy } => edit::drop_text(text, sel, at, copy),
             &Command::ChangeCase(case) => transform::change_case(text, sel, case),
             Command::TransposeChars => transform::transpose(text, sel),
             Command::LineBreakInsert => {
@@ -480,9 +534,22 @@ impl Document {
             &Command::EscapeUnicode { whole } if whole || !sel.is_empty() => {
                 transform::escape_unicode(text, sel)
             }
+            &Command::ReformatJson(layout) => {
+                let (unit, whole) = (options.indent_unit, self.json_whole_file());
+                transform::reformat_json(text, sel, layout, unit, line_ending, whole)
+                    .ok()
+                    .flatten()
+            }
             _ => None,
         }
     }
+}
+
+/// 第 `line` 行是否是 frontmatter 的分隔行：只含 `---`，后面可以有空白。
+fn is_fence(text: &impl Lines, line: usize) -> bool {
+    text.substring(text.line_start(line), text.line_end(line))
+        .trim_end()
+        == "---"
 }
 
 /// 把外部文本中的换行统一为 `line_ending`；一致时直接借用原文。
@@ -519,7 +586,7 @@ fn insert(text: &impl Lines, sel: Selection, s: &str, language: &Language) -> Tr
     let wrapping = !sel.is_empty();
 
     let skips = matches!(c, ')' | ']' | '}' | '"' | '\'' | '`')
-        || (language.markdown && CJK_PAIRS.iter().any(|p| p.1 == c));
+        || (language.cjk_pairs && CJK_PAIRS.iter().any(|p| p.1 == c));
     if !wrapping && skips && next == Some(c) {
         return Transaction::new(
             Vec::new(),
@@ -540,7 +607,7 @@ fn insert(text: &impl Lines, sel: Selection, s: &str, language: &Language) -> Tr
         // 紧跟在单词之后的引号多用作撇号（如 don't），不补全；紧跟在同种引号之后时通常是在
         // 输入连续引号（```、"""），同样不补全。
         '"' | '\'' | '`' => (wrapping || !follows_word_or_quote(prev, c)).then_some(c),
-        _ if language.markdown && cjk_close.is_some() => cjk_close,
+        _ if language.cjk_pairs && cjk_close.is_some() => cjk_close,
         _ if wrapping && language.surround.contains(&c) => Some(c),
         _ => None,
     };
@@ -609,7 +676,7 @@ fn inside_empty_pair(text: &impl Lines, sel: Selection, language: &Language) -> 
         ('"', '"') => quotes_pair(text, sel.head, open),
         ('\'', '\'') => language.single_quote_string && quotes_pair(text, sel.head, open),
         ('`', '`') => language.backtick_string && quotes_pair(text, sel.head, open),
-        pair => language.markdown && CJK_PAIRS.contains(&pair),
+        pair => language.cjk_pairs && CJK_PAIRS.contains(&pair),
     }
 }
 
