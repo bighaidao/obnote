@@ -138,6 +138,7 @@ impl App {
         if let Some(width) = self.state.panel_width {
             self.panels.sidebar.width = width.max(crate::theme::MIN_PANEL_WIDTH);
         }
+        self.restore_right_sidebar();
     }
 
     /// 把侧栏宽度记进状态文件：以后打开的窗口、下次启动都用这个宽度。

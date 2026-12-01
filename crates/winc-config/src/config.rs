@@ -370,6 +370,8 @@ pub struct Config {
     ///
     /// 没写的语言自动选择工具。
     pub fix_commands: BTreeMap<String, String>,
+    /// 各插件的配置，键是插件标识（如 `daily`），值是该插件的 JSON 配置对象。
+    pub plugins: BTreeMap<String, Json>,
 }
 
 /// 终端里哪一边的 ⌥ 当 Meta 用；另一边仍然输入 `å`、`∑` 这类字符。
@@ -876,7 +878,11 @@ impl Config {
 
         for &(name, fields) in SECTIONS {
             if let Some(section) = object.get(name) {
-                read_section(&mut config, name, fields, section, &mut problems);
+                if name == "plugins" {
+                    read_plugins(&mut config, section, &mut problems);
+                } else {
+                    read_section(&mut config, name, fields, section, &mut problems);
+                }
             }
         }
         for field in TOP_LEVEL {
@@ -889,6 +895,16 @@ impl Config {
         }
 
         (config, problems)
+    }
+
+    /// 返回标识为 `id` 的插件配置；未配置时返回 `None`。
+    pub fn plugin_config(&self, id: &str) -> Option<&Json> {
+        self.plugins.get(id)
+    }
+
+    /// 设置标识为 `id` 的插件配置。
+    pub fn set_plugin_config(&mut self, id: String, value: Json) {
+        self.plugins.insert(id, value);
     }
 
     /// 序列化为缩进 2 个空格的 JSON，只写出有值的项。
@@ -952,6 +968,12 @@ impl Config {
         let mut entries = Vec::new();
         for &(name, fields) in SECTIONS {
             let old = root.and_then(|root| root.get(name));
+            if name == "plugins" {
+                if let Some(value) = self.render_plugins(old, original.map(|(_, base)| base)) {
+                    entries.push((name, Entry::Value(value)));
+                }
+                continue;
+            }
             if let Some(old) = old.filter(|old| old.as_object().is_none())
                 && !fields.iter().any(changed)
             {
@@ -1001,6 +1023,38 @@ impl Config {
         });
         out.push('\n');
         out
+    }
+
+    /// 构造要写出的 `plugins` 一节：未修改时保留原文件内容，修改过的插件条目以 `self` 为准。
+    fn render_plugins(&self, old: Option<&Json>, base: Option<&Config>) -> Option<Json> {
+        let Some(base) = base else {
+            return (!self.plugins.is_empty()).then(|| Json::Object(self.plugins.clone()));
+        };
+        if self.plugins == base.plugins {
+            return old.cloned();
+        }
+        let Some(old_map) = old.and_then(Json::as_object) else {
+            return (!self.plugins.is_empty()).then(|| Json::Object(self.plugins.clone()));
+        };
+        let mut merged = BTreeMap::new();
+        for key in old_map
+            .keys()
+            .chain(self.plugins.keys())
+            .chain(base.plugins.keys())
+        {
+            if merged.contains_key(key) {
+                continue;
+            }
+            let value = if self.plugins.get(key) != base.plugins.get(key) {
+                self.plugins.get(key)
+            } else {
+                old_map.get(key)
+            };
+            if let Some(value) = value {
+                merged.insert(key.clone(), value.clone());
+            }
+        }
+        (!merged.is_empty()).then_some(Json::Object(merged))
     }
 
     /// 读取项目配置（`root` 下的 `.winc/config.json`），只认 `format` 一节，其他内容报告后忽略。

@@ -113,6 +113,12 @@ pub struct State {
     pub recent_languages: Vec<String>,
     /// 侧栏宽度（逻辑像素）；`None` 表示没有调整过。所有视图、窗口和仓库共用，下次启动沿用。
     pub panel_width: Option<f32>,
+    /// 右侧栏是否展开；默认为 `false`（收起）。所有视图、窗口和仓库共用，下次启动沿用。
+    pub right_sidebar_open: bool,
+    /// 右侧栏宽度（逻辑像素）；`None` 表示没有调整过。所有视图、窗口和仓库共用，下次启动沿用。
+    pub right_sidebar_width: Option<f32>,
+    /// 右侧栏当前激活的插件视图标识（如 `"daily:calendar"`）；`None` 表示未选择。
+    pub right_sidebar_view: Option<String>,
     /// 各类能预览的文件打开时的显示方式：键为种类（`markdown`、`svg`、`table`），值为
     /// `"split"`（分栏）或 `"preview"`（只看预览），没有记录的种类显示源代码。记录用户最近一次
     /// 在标签栏右端为该类文件选择的方式，下次启动沿用。
@@ -665,6 +671,17 @@ impl State {
             .get("panelWidth")
             .and_then(Json::as_number)
             .map(|width| width as f32);
+        state.right_sidebar_open =
+            root.get("rightSidebarOpen").and_then(Json::as_bool) == Some(true);
+        state.right_sidebar_width = root
+            .get("rightSidebarWidth")
+            .and_then(Json::as_number)
+            .map(|width| width as f32);
+        state.right_sidebar_view = root
+            .get("rightSidebarView")
+            .and_then(Json::as_str)
+            .filter(|v| !v.is_empty())
+            .map(str::to_owned);
         state.window = root
             .get("window")
             .and_then(Json::as_object)
@@ -831,6 +848,15 @@ impl State {
         }
         if let Some(width) = self.panel_width {
             fields.push(("panelWidth", Json::Number(f64::from(width))));
+        }
+        if self.right_sidebar_open {
+            fields.push(("rightSidebarOpen", Json::Bool(true)));
+        }
+        if let Some(width) = self.right_sidebar_width {
+            fields.push(("rightSidebarWidth", Json::Number(f64::from(width))));
+        }
+        if let Some(view) = &self.right_sidebar_view {
+            fields.push(("rightSidebarView", Json::String(view.clone())));
         }
         if !self.preview_modes.is_empty() {
             let modes = self.preview_modes.iter();

@@ -687,6 +687,34 @@ pub fn float_window(frame: &mut Frame<'_>, center: (f32, f32), color: Color, cli
     draw(frame, icon, center, extent, RING_STROKE, color, clip);
 }
 
+/// 绘制右侧边栏开关图标，16×14：线条风格，与 [`sidebar`] 镜像对称，右侧一道竖线表示右侧栏。
+///
+/// `open` 为 `true`（右侧栏显示）时竖线自上而下贯通；为 `false` 时竖线只剩中间一段。
+pub fn right_sidebar(
+    frame: &mut Frame<'_>,
+    center: (f32, f32),
+    open: bool,
+    color: Color,
+    clip: Rect,
+) {
+    let icon = if open {
+        Icon::Sidebar
+    } else {
+        Icon::SidebarCollapsed
+    };
+    let center = frame_center(center);
+    draw_turned(
+        frame,
+        icon,
+        center,
+        FRAME,
+        std::f32::consts::PI,
+        STROKE,
+        color,
+        clip,
+    );
+}
+
 /// 绘制终端面板位置按钮的图标：与侧栏开关尺寸相同的圆角框；`right` 为 `true` 时在右侧隔出一
 /// 栏，否则在下方隔出一条。
 ///

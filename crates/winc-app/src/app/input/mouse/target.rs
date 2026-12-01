@@ -100,6 +100,7 @@ impl App {
         let l = &self.layout;
         let mut client = vec![
             l.sidebar_button,
+            l.right_sidebar_button,
             l.terminal_divider,
             l.split_divider,
             l.search,
@@ -290,6 +291,9 @@ impl App {
                 .button_at(x, y)
                 .map_or(Hover::None, Hover::Search),
             Target::Splitter => Hover::Splitter,
+            Target::RightSplitter => Hover::RightSplitter,
+            Target::RightSidebarButton => Hover::RightSidebarButton,
+            Target::PluginNode(idx) => Hover::PluginNode(idx),
             Target::TreeTool(tool) => Hover::TreeTool(tool),
             Target::ProjectName => Hover::ProjectName,
             Target::SidebarButton => Hover::SidebarButton,
@@ -502,6 +506,18 @@ impl App {
         }
         if l.sidebar_button.contains(x, y) {
             return Target::SidebarButton;
+        }
+        if l.right_sidebar_button.contains(x, y) {
+            return Target::RightSidebarButton;
+        }
+        if self.right_sidebar.visible && l.right_splitter.contains(x, y) {
+            return Target::RightSplitter;
+        }
+        if self.right_sidebar.visible && l.right_sidebar.contains(x, y) {
+            if let Some(idx) = self.hits.plugin.iter().position(|(r, ..)| r.contains(x, y)) {
+                return Target::PluginNode(idx);
+            }
+            return Target::Blocked;
         }
         if self.tabs.new_tab.contains(x, y) {
             return Target::NewTab;
@@ -1194,9 +1210,11 @@ impl App {
                 | Drag::DiffFiles { .. }
                 | Drag::LogColumn { .. }
                 | Drag::SplitDivider { .. }
+                | Drag::RightSplitter { .. }
         ) || matches!(
             self.pointer.hover,
             Hover::Splitter
+                | Hover::RightSplitter
                 | Hover::SplitDivider
                 | Hover::Log(crate::app::git::log::LogTarget::Divider)
                 | Hover::Log(crate::app::git::log::LogTarget::BranchesEdge)
@@ -1293,6 +1311,9 @@ pub(super) enum Target {
     TreeTool(crate::layout::TreeTool),
     ProjectName,
     SidebarButton,
+    RightSidebarButton,
+    RightSplitter,
+    PluginNode(usize),
     NewTab,
     /// 标签栏无法容纳全部标签时显示在最右端的「⌄」。
     TabList,

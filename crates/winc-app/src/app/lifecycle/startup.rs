@@ -49,7 +49,7 @@ impl App {
         let palette = Arc::clone(&themes.list(dark)[slot].palette);
         let vim = (config.vim_enabled == Some(true)).then(Box::default);
 
-        Self {
+        let mut app = Self {
             editor,
             terminal: terminal::TerminalPanel::default(),
             run: terminal::run::RunConfigs::default(),
@@ -224,6 +224,9 @@ impl App {
                 git
             },
             remote: Default::default(),
+            plugins: winc_plugin::PluginHost::new(),
+            plugin_view_caches: Default::default(),
+            right_sidebar: Default::default(),
             trash: crate::system::move_to_trash,
             closing: Default::default(),
             ask_on_quit: Arc::new(AtomicBool::new(false)),
@@ -255,7 +258,9 @@ impl App {
                 #[cfg(all(unix, not(target_os = "macos")))]
                 activation: None,
             },
-        }
+        };
+        app.register_builtin_plugins();
+        app
     }
 
     /// 注册 macOS 的系统回调：菜单栏的「设置…」「更新日志」、右键菜单和目录菜单的选中项、`⌘Q`

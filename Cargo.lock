@@ -3361,6 +3361,8 @@ dependencies = [
  "winc-editor",
  "winc-emoji",
  "winc-i18n",
+ "winc-kb",
+ "winc-plugin",
  "winc-preview",
  "winc-pty",
  "winc-search",
@@ -3439,6 +3441,17 @@ dependencies = [
  "sys-locale",
  "unic-langid",
 ]
+
+[[package]]
+name = "winc-kb"
+version = "0.0.0"
+dependencies = [
+ "winc-plugin",
+]
+
+[[package]]
+name = "winc-plugin"
+version = "0.0.0"
 
 [[package]]
 name = "winc-preview"

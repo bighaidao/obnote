@@ -263,6 +263,8 @@ pub enum Action {
     FindInFolder,
 
     ToggleSidebar,
+    /// 显示或隐藏右侧边栏。
+    ToggleRightSidebar,
     FocusSidebar,
     ShowFiles,
     ShowOutline,
@@ -694,6 +696,7 @@ impl Action {
             PreviewSelected => t!("cmd-preview-selected"),
             FindInFolder => t!("cmd-find-in-folder"),
             ToggleSidebar => t!("cmd-toggle-sidebar"),
+            ToggleRightSidebar => "显示或隐藏右侧栏",
             FocusSidebar => t!("cmd-focus-sidebar"),
             ShowFiles => t!("cmd-show-files"),
             ShowOutline => t!("cmd-show-outline"),
@@ -974,6 +977,7 @@ impl Action {
             | PreviewSelected
             | FindInFolder => Group::Tree,
             ToggleSidebar
+            | ToggleRightSidebar
             | FocusSidebar
             | ShowFiles
             | ShowOutline

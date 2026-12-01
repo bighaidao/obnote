@@ -104,6 +104,7 @@ pub(super) const SECTIONS: &[(&str, &[Field])] = &[
     ("remote", REMOTE),
     ("keyboard", KEYBOARD),
     ("format", FORMAT),
+    ("plugins", &[]),
 ];
 
 /// 顶层的单值设置，写在各节之后。
@@ -1172,6 +1173,17 @@ pub(super) fn read_section(
             Some(field) => (field.read)(config, value, &format!("{name}.{key}"), problems),
             None => problems.push(t!("config-unknown-key", key = format!("{name}.{key}"))),
         }
+    }
+}
+
+/// 把 `plugins` 一节读入 `config.plugins`；不是对象时记入 `problems` 并忽略。
+pub(super) fn read_plugins(config: &mut Config, section: &Json, problems: &mut Vec<String>) {
+    let Some(values) = section.as_object() else {
+        problems.push(t!("config-not-object", name = "plugins"));
+        return;
+    };
+    for (id, value) in values {
+        config.plugins.insert(id.clone(), value.clone());
     }
 }
 

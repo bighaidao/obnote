@@ -376,7 +376,10 @@ fn command_palette_runs_commands_and_remembers_them() {
         .filter(|a| a.module().is_none())
         .filter(installable)
         .count();
-    assert_eq!(app.overlays.picker.hits.len(), always);
+    assert_eq!(
+        app.overlays.picker.hits.len(),
+        always + app.plugins.commands().len()
+    );
 
     // 中文名和英文名都能搜索；回车执行选中的命令。
     app.overlays.picker.input.set_text(">toggle comment");

@@ -270,6 +270,25 @@ impl App {
             Target::TreeMore => self.open_tree_tools_menu(),
             Target::ProjectName => self.open_project_menu(),
             Target::SidebarButton => self.toggle_sidebar(),
+            Target::RightSidebarButton => self.toggle_right_sidebar(),
+            Target::RightSplitter if self.click_count(x, y) == 2 => {
+                self.right_sidebar.width = DEFAULT_PANEL_WIDTH;
+                self.remember_right_sidebar_width();
+                self.relayout();
+                self.request_redraw();
+            }
+            Target::RightSplitter => {
+                let most = (self.layout.window.w - 320.0).max(crate::theme::MIN_PANEL_WIDTH);
+                self.pointer.drag = Drag::RightSplitter {
+                    start_x: x,
+                    start_width: self.right_sidebar.width.min(most),
+                };
+            }
+            Target::PluginNode(idx) => {
+                if let Some((_, view_id, node_id, payload)) = self.hits.plugin.get(idx).cloned() {
+                    self.dispatch_plugin_ui_action(view_id, node_id, payload);
+                }
+            }
             Target::NewTab => self.press_new_tab(),
             Target::TabList => self.open_tab_list_menu(),
             Target::Preview(mode) => self.choose_preview_mode(mode),

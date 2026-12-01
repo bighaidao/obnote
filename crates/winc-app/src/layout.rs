@@ -49,6 +49,12 @@ pub struct Layout {
     pub splitter: Rect,
     /// 侧栏开关按钮：固定在红绿灯右侧，侧栏展开、收起时都不动。
     pub sidebar_button: Rect,
+    /// 右侧边栏卡片，关闭时尺寸为 0。
+    pub right_sidebar: Rect,
+    /// 右侧边栏与编辑区之间可拖动的分隔条，关闭时尺寸为 0。
+    pub right_splitter: Rect,
+    /// 顶栏右侧的右侧边栏开关按钮；没有插件视图且右侧栏关闭时为空矩形。
+    pub right_sidebar_button: Rect,
     /// 编辑区卡片顶部的顶栏。
     pub top_bar: Rect,
     /// 顶栏右端的窗口按钮（最小化、最大化、关闭），由应用绘制标题栏时才有，否则为空矩形；由
@@ -220,6 +226,9 @@ impl Layout {
             outline: Rect::default(),
             splitter,
             sidebar_button,
+            right_sidebar: Rect::default(),
+            right_splitter: Rect::default(),
+            right_sidebar_button: Rect::default(),
             top_bar,
             controls: Rect::default(),
             tabs,

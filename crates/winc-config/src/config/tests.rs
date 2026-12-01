@@ -499,6 +499,13 @@ fn round_trips_through_json() {
         )]),
         fix_on_save: Some(true),
         fix_commands: BTreeMap::from([("python".to_string(), "ruff check --fix -".to_string())]),
+        plugins: BTreeMap::from([(
+            "daily".to_string(),
+            Json::object(vec![
+                ("enabled", Json::Bool(true)),
+                ("folder", Json::String("20-Diary".to_string())),
+            ]),
+        )]),
     };
 
     let (parsed, problems) = Config::parse(&config.to_json());
@@ -986,6 +993,53 @@ fn rulers_keep_valid_columns_in_order() {
 }
 
 #[test]
+fn plugins_section_round_trips_without_unknown_key_warnings() {
+    let text = r#"{
+  "plugins": {
+    "daily": {
+      "enabled": true,
+      "folder": "20-Diary"
+    }
+  }
+}"#;
+    let (mut config, problems) = Config::parse(text);
+    assert!(problems.is_empty(), "{problems:?}");
+    let daily = config.plugin_config("daily").expect("daily plugin config");
+    let daily_obj = daily.as_object().unwrap();
+    assert_eq!(daily_obj.get("enabled").and_then(Json::as_bool), Some(true));
+    assert_eq!(
+        daily_obj.get("folder").and_then(Json::as_str),
+        Some("20-Diary")
+    );
+
+    let rendered = config.to_json();
+    let (reparsed, problems) = Config::parse(&rendered);
+    assert!(problems.is_empty(), "{problems:?}");
+    assert_eq!(reparsed, config);
+
+    config.set_plugin_config(
+        "outline-extra".to_owned(),
+        Json::object(vec![("limit", Json::Number(50.0))]),
+    );
+    assert_eq!(
+        config
+            .plugin_config("outline-extra")
+            .and_then(Json::as_object)
+            .and_then(|o| o.get("limit"))
+            .and_then(Json::as_number),
+        Some(50.0)
+    );
+    let (reparsed, problems) = Config::parse(&config.to_json());
+    assert!(problems.is_empty(), "{problems:?}");
+    assert_eq!(reparsed, config);
+
+    // 非对象值的 plugins 节应报告问题并忽略。
+    let (bad, problems) = Config::parse(r#"{"plugins": 123}"#);
+    assert!(bad.plugins.is_empty());
+    assert_eq!(problems.len(), 1, "{problems:?}");
+}
+
+#[test]
 fn split_preview_position_defaults_to_right_and_round_trips() {
     let (unset, problems) = Config::parse("{}");
     assert!(problems.is_empty());
@@ -1007,4 +1061,73 @@ fn split_preview_position_defaults_to_right_and_round_trips() {
     assert_eq!(invalid.split_preview_left, None);
     assert_eq!(problems.len(), 1);
     assert!(problems[0].contains("markdown.splitPreviewPosition"));
+}
+
+#[test]
+fn plugins_save_to_preserves_disk_edits_and_updates_modified_plugins() {
+    let dir = std::env::temp_dir().join(format!("winc-config-plugins-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("config.json");
+
+    let initial = r#"{
+  "plugins": {
+    "daily": {
+      "enabled": true
+    },
+    "tasks": {
+      "enabled": false
+    }
+  }
+}
+"#;
+    std::fs::write(&path, initial).unwrap();
+    let (base, problems) = Config::load_from(&path);
+    assert!(problems.is_empty(), "{problems:?}");
+
+    // 模拟磁盘上在程序运行期间手动修改了 tasks，而内存中修改了 daily。
+    std::fs::write(
+        &path,
+        r#"{
+  "plugins": {
+    "daily": {
+      "enabled": true
+    },
+    "tasks": {
+      "enabled": true
+    }
+  }
+}
+"#,
+    )
+    .unwrap();
+
+    let mut edited = base.clone();
+    edited.set_plugin_config(
+        "daily".to_owned(),
+        Json::object(vec![
+            ("enabled", Json::Bool(true)),
+            ("folder", Json::String("20-Diary".into())),
+        ]),
+    );
+    let saved = edited.save_to(&path, &base).unwrap();
+    assert_eq!(
+        saved
+            .config
+            .plugin_config("tasks")
+            .and_then(Json::as_object)
+            .and_then(|o| o.get("enabled"))
+            .and_then(Json::as_bool),
+        Some(true)
+    );
+    assert_eq!(
+        saved
+            .config
+            .plugin_config("daily")
+            .and_then(Json::as_object)
+            .and_then(|o| o.get("folder"))
+            .and_then(Json::as_str),
+        Some("20-Diary")
+    );
+    let _ = std::fs::remove_dir_all(&dir);
 }

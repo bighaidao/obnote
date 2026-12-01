@@ -752,42 +752,64 @@ fn draw_palette_rows(app: &App, frame: &mut Frame<'_>, parts: &PickerParts) {
     }
 
     let scroll = drawn_scroll(app.overlays.picker.scroll);
+    let base = crate::app::palette().len();
     for i in parts.visible(scroll, app.overlays.picker.hits.len()) {
-        let Some(&action) = crate::app::palette().get(app.overlays.picker.hits[i]) else {
-            continue;
-        };
+        let hit_idx = app.overlays.picker.hits[i];
         let row = parts.row(i, scroll);
         let clip = row.intersect(list);
         draw_pick_row(app, frame, row, i, clip);
 
-        let mut right = row.right() - 14.0;
-        if let Some(shortcut) = keymap::shortcut(action) {
-            right -= frame.measure(Font::ui(app.fonts.ui_small), &shortcut);
-            ui_text_small(frame, app, right, row, &shortcut, p.text_dim, clip);
-            right -= 16.0;
-        }
-        if i == 0 && app.overlays.picker.recent > 0 {
-            let label = t!("workspace-picker-recently-used");
-            right -= frame.measure(Font::ui(app.fonts.ui_small), label);
-            ui_text_small(frame, app, right, row, label, p.text_dim, clip);
-            right -= 16.0;
-        }
+        if let Some(&action) = crate::app::palette().get(hit_idx) {
+            let mut right = row.right() - 14.0;
+            if let Some(shortcut) = keymap::shortcut(action) {
+                right -= frame.measure(Font::ui(app.fonts.ui_small), &shortcut);
+                ui_text_small(frame, app, right, row, &shortcut, p.text_dim, clip);
+                right -= 16.0;
+            }
+            if i == 0 && app.overlays.picker.recent > 0 {
+                let label = t!("workspace-picker-recently-used");
+                right -= frame.measure(Font::ui(app.fonts.ui_small), label);
+                ui_text_small(frame, app, right, row, label, p.text_dim, clip);
+                right -= 16.0;
+            }
 
-        // 查询命中的字用强调色标出来：中文名、英文名谁命中标谁。
-        let title = action.title();
-        let marked = app.palette_matched(title);
-        let at = (row.x + PICKER_TEXT_X, row);
-        let x = marked_label(frame, app, app.fonts.ui, at, title, &marked, p.text, clip);
-        let room = (right - x - 8.0).max(0.0);
-        if room > 20.0 {
-            let english = ellipsize(frame, action.english(), app.fonts.ui_small, room);
-            let marked = if english.len() == action.english().len() {
-                app.palette_matched(&english)
-            } else {
-                Vec::new()
-            };
-            let (at, size) = ((x + 8.0, row), app.fonts.ui_small);
-            marked_label(frame, app, size, at, &english, &marked, p.text_dim, clip);
+            // 查询命中的字用强调色标出来：中文名、英文名谁命中标谁。
+            let title = action.title();
+            let marked = app.palette_matched(title);
+            let at = (row.x + PICKER_TEXT_X, row);
+            let x = marked_label(frame, app, app.fonts.ui, at, title, &marked, p.text, clip);
+            let room = (right - x - 8.0).max(0.0);
+            if room > 20.0 {
+                let english = ellipsize(frame, action.english(), app.fonts.ui_small, room);
+                let marked = if english.len() == action.english().len() {
+                    app.palette_matched(&english)
+                } else {
+                    Vec::new()
+                };
+                let (at, size) = ((x + 8.0, row), app.fonts.ui_small);
+                marked_label(frame, app, size, at, &english, &marked, p.text_dim, clip);
+            }
+        } else if let Some(cmd) = app.plugins.commands().get(hit_idx.saturating_sub(base)) {
+            let mut right = row.right() - 14.0;
+            if let Some(shortcut) = &cmd.default_shortcut {
+                right -= frame.measure(Font::ui(app.fonts.ui_small), shortcut);
+                ui_text_small(frame, app, right, row, shortcut, p.text_dim, clip);
+                right -= 16.0;
+            }
+            let marked = app.palette_matched(&cmd.title);
+            let at = (row.x + PICKER_TEXT_X, row);
+            let x = marked_label(frame, app, app.fonts.ui, at, &cmd.title, &marked, p.text, clip);
+            let room = (right - x - 8.0).max(0.0);
+            if room > 20.0 {
+                let id_text = ellipsize(frame, &cmd.full_id, app.fonts.ui_small, room);
+                let marked = if id_text.len() == cmd.full_id.len() {
+                    app.palette_matched(&id_text)
+                } else {
+                    Vec::new()
+                };
+                let (at, size) = ((x + 8.0, row), app.fonts.ui_small);
+                marked_label(frame, app, size, at, &id_text, &marked, p.text_dim, clip);
+            }
         }
     }
 }

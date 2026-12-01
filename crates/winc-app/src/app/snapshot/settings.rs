@@ -634,8 +634,37 @@ fn settings_open_from_the_shortcut_without_a_tab() {
     assert!(app.editor.active.is_none(), "只开了目录，没有标签");
     paint(&mut app);
 
-    // 顶栏右端没有按钮：标签栏一直延伸到右端。
-    assert_eq!(app.layout.tabs.right(), app.layout.top_bar.right() - 8.0);
+    // 右侧边栏关闭时，顶栏最右端是右侧边栏开关按钮，标签栏紧邻其左侧。
+    assert_eq!(
+        app.layout.right_sidebar_button.right(),
+        app.layout.top_bar.right() - 8.0
+    );
+    assert_eq!(
+        app.layout.tabs.right(),
+        app.layout.right_sidebar_button.x - crate::theme::TAB_GAP
+    );
+
+    // 点击右侧边栏开关按钮：展开右侧边栏并默认显示日历视图，按钮移至右侧边栏顶栏。
+    let btn = app.layout.right_sidebar_button;
+    crate::app::snapshot::click(&mut app, (btn.x + btn.w / 2.0, btn.y + btn.h / 2.0));
+    paint(&mut app);
+    assert!(app.right_sidebar.visible);
+    assert_eq!(app.right_sidebar.view.as_deref(), Some("calendar"));
+    assert!(app.active_plugin_view_id().is_some());
+    assert_eq!(
+        app.layout.right_sidebar_button.right(),
+        app.layout.right_sidebar.right() - 8.0
+    );
+
+    // 再次点击右侧边栏开关按钮：收起右侧边栏，按钮回到编辑区顶栏右端。
+    let btn = app.layout.right_sidebar_button;
+    crate::app::snapshot::click(&mut app, (btn.x + btn.w / 2.0, btn.y + btn.h / 2.0));
+    paint(&mut app);
+    assert!(!app.right_sidebar.visible);
+    assert_eq!(
+        app.layout.right_sidebar_button.right(),
+        app.layout.top_bar.right() - 8.0
+    );
 
     // ⌘,（其他系统上是 Ctrl+,）在任何地方都能打开设置；macOS 的菜单栏「设置…」走同一个动作。
     assert!(app.run_action(crate::keymap::Action::Settings));

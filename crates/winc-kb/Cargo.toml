@@ -1,0 +1,15 @@
+[package]
+name = "winc-kb"
+description = "obnote 个人知识库一等插件集：每日日记与日历等工作流插件。"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+
+[dependencies]
+winc-plugin = { workspace = true }
+
+[lints]
+workspace = true

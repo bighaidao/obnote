@@ -137,6 +137,13 @@ impl App {
         // 换了目录或关闭了目录：原来附加的目录不再监视。
         self.watch_extra_folders();
         self.git_folder_changed();
+        if self.plugins.interested(winc_plugin::EventMask::WORKSPACE_SWITCH) {
+            let root_name = root
+                .as_deref()
+                .map(|p| winc_editor::display_name(p).into_owned())
+                .unwrap_or_default();
+            self.dispatch_plugin_event(&winc_plugin::VaultEvent::WorkspaceSwitch { root_name });
+        }
         let Some(root) = root.filter(|_| self.link.proxy.is_some()) else {
             return;
         };
@@ -310,6 +317,22 @@ impl App {
             self.results_touched(&changes.paths);
         }
         self.git_paths_changed(&changes.paths, changes.rescan, changes.git);
+        if self.plugins.interested(winc_plugin::EventMask::VAULT_CHANGES) {
+            let rel_paths = if let Some(root) = self.editor.root() {
+                changes
+                    .paths
+                    .iter()
+                    .filter_map(|p| {
+                        p.strip_prefix(root)
+                            .ok()
+                            .map(|r| r.to_string_lossy().replace('\\', "/"))
+                    })
+                    .collect()
+            } else {
+                Vec::new()
+            };
+            self.dispatch_plugin_event(&winc_plugin::VaultEvent::VaultChanges { rel_paths });
+        }
         self.overlays.picker.index.apply(changes);
 
         self.relayout();

@@ -183,8 +183,9 @@ impl App {
         let mut hits = search_palette(&query);
         // 关着的模块的命令不列出来。
         hits.retain(|&i| self.action_available(palette()[i]));
-        self.overlays.picker.recent = 0;
-        if query.trim().is_empty() {
+        let base = palette().len();
+        let q = needle(&query);
+        if q.is_empty() {
             let recent: Vec<usize> = self
                 .history
                 .commands
@@ -195,27 +196,54 @@ impl App {
             hits.retain(|i| !recent.contains(i));
             self.overlays.picker.recent = recent.len();
             hits.splice(0..0, recent);
+            for idx in 0..self.plugins.commands().len() {
+                hits.push(base + idx);
+            }
+        } else {
+            self.overlays.picker.recent = 0;
+            let mut plugin_scored: Vec<(u32, usize)> = self
+                .plugins
+                .commands()
+                .iter()
+                .enumerate()
+                .filter_map(|(idx, cmd)| {
+                    let best = [cmd.title.as_str(), cmd.full_id.as_str()]
+                        .into_iter()
+                        .filter_map(|text| rate(&q, text))
+                        .min()?;
+                    Some((best, base + idx))
+                })
+                .collect();
+            plugin_scored.sort();
+            hits.extend(plugin_scored.into_iter().map(|(_, idx)| idx));
         }
         self.overlays.picker.hits = hits;
     }
 
     /// 执行选中的命令：关闭面板，并将该命令记为最近执行（最多保留 5 条）。
     pub(in crate::app) fn palette_accept(&mut self) {
-        let Some(&action) = self
+        let Some(&hit_idx) = self
             .overlays
             .picker
             .hits
             .get(self.overlays.picker.selected)
-            .and_then(|&i| palette().get(i))
         else {
             return;
         };
-        self.close_picker();
-        self.history.commands.retain(|&a| a != action);
-        self.history.commands.insert(0, action);
-        self.history.commands.truncate(5);
-        self.run_action(action);
-        self.request_redraw();
+        let base = palette().len();
+        if let Some(&action) = palette().get(hit_idx) {
+            self.close_picker();
+            self.history.commands.retain(|&a| a != action);
+            self.history.commands.insert(0, action);
+            self.history.commands.truncate(5);
+            self.run_action(action);
+            self.request_redraw();
+            return;
+        }
+        if let Some(cmd_id) = self.plugins.commands().get(hit_idx - base).map(|c| c.id) {
+            self.close_picker();
+            self.run_plugin_command(cmd_id);
+        }
     }
 }
 

@@ -11,7 +11,8 @@ mod fields;
 pub(crate) mod git;
 pub(crate) mod hits;
 mod input;
-mod lifecycle;
+pub(crate) mod lifecycle;
+pub(crate) mod plugin;
 pub(crate) mod preview;
 mod release_notes;
 pub(crate) mod remote;
@@ -567,6 +568,9 @@ pub enum Hover {
     PickerPart(PickerPart),
     ProjectName,
     SidebarButton,
+    RightSidebarButton,
+    RightSplitter,
+    PluginNode(usize),
     NewTab,
     /// 标签栏无法容纳全部标签时显示在最右端的「⌄」，用于列出全部标签。
     TabList,
@@ -870,6 +874,11 @@ enum Drag {
         moving: bool,
     },
     Splitter {
+        start_x: f32,
+        start_width: f32,
+    },
+    /// 拖动右侧边栏与编辑区之间的分隔条。
+    RightSplitter {
         start_x: f32,
         start_width: f32,
     },
@@ -1183,6 +1192,13 @@ pub struct App {
     pub git: git::GitState,
     /// 远程模块：正在进行的连接。
     pub remote: remote::RemoteState,
+    /// 插件宿主管理器。
+    pub(crate) plugins: winc_plugin::PluginHost,
+    /// 插件视图的保留式布局缓存，按视图 ID 索引。
+    pub(crate) plugin_view_caches:
+        std::collections::HashMap<winc_plugin::PluginViewId, crate::view::plugin::PluginViewCache>,
+    /// 右侧边栏的界面状态：宽度、是否展开、当前显示的插件视图。
+    pub(crate) right_sidebar: plugin::RightSidebar,
 
     // 右键菜单、关闭和退出
     /// 删除文件使用的函数：正常运行时移到废纸篓，测试中替换为直接删除，避免写入用户的废纸篓。

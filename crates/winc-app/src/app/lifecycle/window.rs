@@ -397,8 +397,10 @@ impl App {
         }
 
         self.place_git_panel();
+        self.place_right_sidebar();
         self.place_terminal();
         self.place_window_controls();
+        self.place_right_sidebar_button();
         self.place_panes();
         self.place_editor_parts();
         // 依附于触发位置的浮层在终端、窗格都排好以后再放。
@@ -422,9 +424,78 @@ impl App {
         self.prepare_combined();
     }
 
+    /// 在编辑区右侧放置独立右侧边栏（在 `place_terminal` 和 `place_panes` 之前调用）。
+    fn place_right_sidebar(&mut self) {
+        let l = &mut self.layout;
+        l.right_sidebar = Rect::default();
+        l.right_splitter = Rect::default();
+        if !self.right_sidebar.visible {
+            return;
+        }
+        let max_w = (l.editor.w - 320.0).max(MIN_PANEL_WIDTH);
+        if l.editor.w < 320.0 + MIN_PANEL_WIDTH + ISLAND_GAP {
+            return;
+        }
+        let w = self.right_sidebar.width.clamp(MIN_PANEL_WIDTH, max_w).round();
+        let shrink = w + ISLAND_GAP;
+        for rect in [&mut l.top_bar, &mut l.tabs, &mut l.editor, &mut l.text] {
+            rect.w = (rect.w - shrink).max(0.0);
+        }
+        l.search.x -= shrink;
+        if l.picker.w > 0.0 {
+            l.picker.w = l.picker.w.min(l.editor.w - 48.0).max(0.0);
+            l.picker.x = (l.editor.x + (l.editor.w - l.picker.w) / 2.0).round();
+        }
+        let top = ISLAND_MARGIN;
+        let h = (l.status.y - top).max(0.0);
+        let right = l.window.right() - ISLAND_MARGIN;
+        l.right_sidebar = Rect::new(right - w, top, w, h);
+        l.right_splitter = Rect::new(l.right_sidebar.x - ISLAND_GAP, 0.0, 6.0, l.status.y.max(0.0));
+    }
+
+    /// 在右侧边栏顶栏右端放置收起按钮；右侧边栏关闭时在 `place_editor_parts` 中放回编辑区顶栏右端。
+    fn place_right_sidebar_button(&mut self) {
+        let l = &mut self.layout;
+        l.right_sidebar_button = Rect::default();
+        if !self.right_sidebar.visible || l.right_sidebar.w < BUTTON + 16.0 {
+            return;
+        }
+        let top = ISLAND_MARGIN + (TOP_BAR - BUTTON) / 2.0;
+        l.right_sidebar_button =
+            Rect::new(l.right_sidebar.right() - 8.0 - BUTTON, top, BUTTON, BUTTON);
+    }
+
+    /// 右侧边栏关闭且已注册右侧边栏插件视图时，在标签栏最右端放置展开按钮，标签栏让出该处。
+    fn place_right_sidebar_top_bar_button(&mut self) {
+        if self.right_sidebar.visible {
+            return;
+        }
+        let has_views = self
+            .plugins
+            .views()
+            .iter()
+            .any(|v| v.slot == winc_plugin::ViewSlot::RightSidebar);
+        if !has_views {
+            return;
+        }
+        let l = &mut self.layout;
+        if l.tabs.w < BUTTON * 4.0 {
+            return;
+        }
+        let tabs = l.tabs;
+        l.right_sidebar_button = Rect::new(
+            tabs.right() - BUTTON,
+            tabs.y + (tabs.h - BUTTON) / 2.0,
+            BUTTON,
+            BUTTON,
+        );
+        l.tabs.w -= BUTTON + TAB_GAP;
+    }
+
     /// 在编辑区里放置随当前标签变化的部分：标签栏右端的按钮、分栏预览、合并的两侧、缩略图。
     pub(in crate::app) fn place_editor_parts(&mut self) {
         self.place_terminal_return();
+        self.place_right_sidebar_top_bar_button();
         self.place_preview_button();
         self.place_browser_button();
         self.place_external_app_button();

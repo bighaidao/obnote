@@ -130,6 +130,8 @@ pub struct Hits {
     pub(crate) tab_switch: Vec<(Rect, usize)>,
     /// `.http` 文件行号栏中发送请求的按钮的位置和请求行的行号（从 0 起）。
     pub(crate) http_runs: Vec<(Rect, usize)>,
+    /// 当前帧插件视图中可点击的 UI 节点区域、视图 ID、节点 ID 与动作载荷。
+    pub plugin: Vec<(Rect, winc_plugin::PluginViewId, winc_plugin::UiNodeId, String)>,
 }
 
 impl Hits {
@@ -191,6 +193,7 @@ impl Hits {
             keys_parts,
             tab_switch,
             http_runs,
+            plugin,
         } = self;
         *markdown_numbers = 0.0;
         start.clear();
@@ -245,5 +248,6 @@ impl Hits {
         keys_parts.clear();
         tab_switch.clear();
         http_runs.clear();
+        plugin.clear();
     }
 }

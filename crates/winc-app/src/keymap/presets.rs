@@ -249,6 +249,12 @@ pub(super) const COMMON: &[PresetRow] = &[
     // 两套方案在 macOS 上都用 ⌃⌘F，与菜单栏「窗口」菜单中的「进入全屏幕」相同。Windows、Linux
     // 上只有 VS Code 方案用 F11，IDEA 方案的 F11 是书签（见 `ToggleBookmark`）。
     row(ToggleFullScreen, Global, &["ctrl+cmd+f"], &[]),
+    row(
+        ToggleRightSidebar,
+        Global,
+        &["shift+cmd+b"],
+        &["ctrl+alt+b"],
+    ),
 ];
 
 /// 共用的键在 Linux 上与 Windows 不同的部分。

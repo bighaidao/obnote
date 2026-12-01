@@ -425,7 +425,14 @@ fn svg_opens_as_source_and_toggles_to_a_preview() {
     let button = app.layout.preview;
     assert!(button.w > 0.0);
     assert!(app.layout.tabs.right() < button.x);
-    assert_eq!(button.right(), app.layout.top_bar.right() - 8.0);
+    assert_eq!(
+        app.layout.right_sidebar_button.right(),
+        app.layout.top_bar.right() - 8.0
+    );
+    assert_eq!(
+        button.right(),
+        app.layout.right_sidebar_button.x - crate::theme::TAB_GAP
+    );
 
     // 点三段切换的「预览」：文档只读，状态栏显示图片大小、未能绘制的特性（箭头标记）。
     let [_, _, eye] = crate::layout::preview_segments(button);

@@ -208,6 +208,9 @@ fn sample() -> State {
         vim_keys_noticed: true,
         stay_outside_applications: true,
         panel_width: Some(360.0),
+        right_sidebar_open: true,
+        right_sidebar_width: Some(320.0),
+        right_sidebar_view: Some("daily:calendar".into()),
         preview_modes: [
             ("markdown".into(), "preview".into()),
             ("svg".into(), "split".into()),
@@ -419,6 +422,32 @@ fn legacy_terminal_groups_keep_their_original_json_shape() {
         ])]),
     )]);
     assert!(read_terminal_groups(singleton.as_object().unwrap(), 1).is_empty());
+}
+
+#[test]
+fn right_sidebar_state_is_backward_compatible_and_round_trips() {
+    // 旧版 state.json 不包含右侧栏字段时，回退到默认值。
+    let legacy = State::parse(r#"{"recent": ["/a"], "panelWidth": 280}"#);
+    assert!(!legacy.right_sidebar_open);
+    assert_eq!(legacy.right_sidebar_width, None);
+    assert_eq!(legacy.right_sidebar_view, None);
+    assert_eq!(legacy.panel_width, Some(280.0));
+
+    // 默认值不写出多余键，设置后完整往返。
+    assert!(!legacy.to_json().contains("rightSidebar"));
+
+    let updated = State {
+        right_sidebar_open: true,
+        right_sidebar_width: Some(300.0),
+        right_sidebar_view: Some("daily:calendar".into()),
+        ..State::default()
+    };
+    let json = updated.to_json();
+    let reparsed = State::parse(&json);
+    assert_eq!(reparsed, updated);
+    assert!(reparsed.right_sidebar_open);
+    assert_eq!(reparsed.right_sidebar_width, Some(300.0));
+    assert_eq!(reparsed.right_sidebar_view.as_deref(), Some("daily:calendar"));
 }
 
 #[test]

@@ -159,6 +159,27 @@ impl App {
                     self.set_sidebar(true);
                 }
             }
+            Drag::RightSplitter {
+                start_x,
+                start_width,
+            } => {
+                let width = start_width + (start_x - x);
+                if width < MIN_PANEL_WIDTH / 2.0 {
+                    if self.right_sidebar.visible {
+                        self.right_sidebar.width = start_width;
+                        self.set_right_sidebar(false);
+                    }
+                    return;
+                }
+                let max = (self.layout.window.w - 320.0).max(MIN_PANEL_WIDTH);
+                self.right_sidebar.width = width.clamp(MIN_PANEL_WIDTH, max);
+                if self.right_sidebar.visible {
+                    self.relayout();
+                    self.request_redraw();
+                } else {
+                    self.set_right_sidebar(true);
+                }
+            }
             Drag::OutlineDivider { start, size } => self.drag_outline_divider(start, size, y),
             Drag::GitPanelDivider { start, size } => self.drag_git_panel(size - (y - start)),
             Drag::TerminalDivider { start, size } => {

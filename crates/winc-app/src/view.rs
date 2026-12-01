@@ -33,6 +33,7 @@ mod editor;
 mod fields;
 mod git;
 mod overlays;
+pub(crate) mod plugin;
 #[cfg(all(test, unix))]
 pub(crate) use overlays::NOTICE_TEXT_X;
 mod popup_menu;
@@ -59,10 +60,11 @@ use workspace::top_bar::{draw_top_bar, draw_window_controls};
 ///
 /// `App::declare_base` 事先向渲染器声明，使其随窗口背景色一趟绘制（见 [`Frame::base`]）。
 /// 侧栏收起时其矩形位于窗口之外。
-pub(crate) fn base(app: &App) -> [(Rect, Color); 3] {
+pub(crate) fn base(app: &App) -> [(Rect, Color); 4] {
     let (l, p) = (&app.layout, &*app.palette);
     [
         (l.sidebar, p.sidebar_bg),
+        (l.right_sidebar, p.sidebar_bg),
         (l.top_bar, p.editor_bg),
         // 拆分后编辑区只是前台窗格的那一块：底色铺满整个卡片。
         (app.panes.card.unwrap_or(l.editor), p.editor_bg),
@@ -166,6 +168,9 @@ pub fn draw(app: &mut App, frame: &mut Frame<'_>) {
     if layout.sidebar.right() > 0.0 {
         draw_sidebar(app, frame);
     }
+    if layout.right_sidebar.w > 0.0 {
+        plugin::draw_right_sidebar(app, frame);
+    }
     // 本帧没有绘制工具栏（侧栏收起或处于搜索视图）时，收起动画直接结束，不需要额外一帧。
     if app.hits.tree_tools.is_empty() && app.hits.tree_more.is_none() {
         app.motion.tool_fold.settle();
@@ -194,6 +199,7 @@ pub fn draw(app: &mut App, frame: &mut Frame<'_>) {
     git::panel::draw_git_panel(app, frame);
     // 侧栏开关和窗口按钮画在终端之上：面板在右边、最大化且侧栏收起时伸到它们下面。
     draw_sidebar_button(app, frame);
+    plugin::draw_right_sidebar_button(app, frame);
     draw_window_controls(app, frame);
     draw_status(app, frame);
     draw_island_corners(app, frame, !covered && !git_full, !git_full);
@@ -325,6 +331,9 @@ fn draw_island_corners(app: &App, frame: &mut Frame<'_>, editor: bool, sidebar: 
 
     if sidebar && l.sidebar.right() > 0.0 {
         frame.round_surface_corners(l.sidebar, RADIUS_ISLAND, p.frame_bg);
+    }
+    if l.right_sidebar.w > 0.0 {
+        frame.round_corners(l.right_sidebar, RADIUS_ISLAND, p.frame_bg);
     }
     if editor {
         round_editor_corners(app, frame);

@@ -48,6 +48,13 @@ pub(super) fn draw_tooltip(app: &App, frame: &mut Frame<'_>) {
                 app.layout.sidebar_button,
                 crate::layout::with_key(t!("cmd-toggle-sidebar"), Some(Action::ToggleSidebar)),
             ),
+            Hover::RightSidebarButton => (
+                app.layout.right_sidebar_button,
+                crate::layout::with_key(
+                    Action::ToggleRightSidebar.title(),
+                    Some(Action::ToggleRightSidebar),
+                ),
+            ),
             Hover::Browser => (app.layout.browser, t!("preview-browser-open").to_owned()),
             Hover::ExternalApp => (
                 app.layout.external_app,

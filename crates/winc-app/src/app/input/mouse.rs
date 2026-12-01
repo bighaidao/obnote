@@ -85,6 +85,7 @@ impl App {
         let was_divider = matches!(
             self.pointer.drag,
             Drag::Splitter { .. }
+                | Drag::RightSplitter { .. }
                 | Drag::TerminalDivider { .. }
                 | Drag::GitPanelDivider { .. }
                 | Drag::SplitDivider { .. }
@@ -98,6 +99,9 @@ impl App {
         }
         if matches!(self.pointer.drag, Drag::Splitter { .. }) {
             self.remember_panel_width();
+        }
+        if matches!(self.pointer.drag, Drag::RightSplitter { .. }) {
+            self.remember_right_sidebar_width();
         }
         if matches!(self.pointer.drag, Drag::ImageResize) {
             self.finish_image_resize();
