@@ -46,12 +46,7 @@ jobs:
           version="$(node release/common/version.mjs)"
           tag="v${version}"
           if git ls-remote --exit-code --tags origin "refs/tags/${tag}" >/dev/null 2>&1; then
-            if [[ "$GITHUB_EVENT_NAME" == push ]]; then
-              echo "::error::${tag} is already released." \
-                "Raise the version in VERSION for a new release."
-              exit 1
-            fi
-            echo "${tag} already exists; nothing to do"
+            echo "::notice::${tag} already exists; skipping tag creation."
             echo "created=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi

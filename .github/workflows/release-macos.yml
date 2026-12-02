@@ -16,7 +16,7 @@ permissions:
 
 jobs:
   build:
-    runs-on: macos-26
+    runs-on: macos-15
     timeout-minutes: 60
     env:
       CARGO_INCREMENTAL: 0
@@ -55,18 +55,6 @@ jobs:
         run: |
           cargo build --release --locked --target "$TARGET" -p winc -p winc-pty
           cargo xtask icons "target/$TARGET/release/bundle/icons"
-      # The remote servers for every host system ship in every package. The remote-servers and
-      # windows-servers jobs build them once: the macOS ones need Apple's SDK, the Windows ones
-      # need MSVC, and a runner for one platform cannot build the others'.
-      - name: Download remote servers
-        uses: actions/download-artifact@v8
-        with:
-          pattern: remote-servers*
-          merge-multiple: true
-          path: target/remote-server
-      # Artifacts do not keep file modes, and some packages copy the servers as they are.
-      - name: Restore executable bits
-        run: chmod +x target/remote-server/winc-server-*
       - name: Bundle app
         # The external provider receives an ad-hoc app; local Apple signing is
         # completed here before either final container is assembled.
@@ -95,7 +83,12 @@ jobs:
       - name: Sign the update feed
         env:
           WINC_UPDATE_PRIVATE_KEY: ${{ secrets.WINC_UPDATE_PRIVATE_KEY }}
-        run: bash release/macos/package.sh appcast "$TARGET"
+        run: |
+          if [[ -z "${WINC_UPDATE_PRIVATE_KEY:-}" ]]; then
+            echo "::notice::WINC_UPDATE_PRIVATE_KEY not set; skipping Sparkle appcast signing."
+            exit 0
+          fi
+          bash release/macos/package.sh appcast "$TARGET"
       - name: Verify DMG
         run: bash release/macos/package.sh verify "$TARGET"
       - name: Stage release assets

@@ -22,14 +22,14 @@ const specifications = {
     ["updates", "appcast-windows.xml", "feed"],
   ],
 };
-export const releasePlatforms = Object.keys(specifications);
+export const releasePlatforms = ["macos-arm64"];
 
 export function releaseAssets(platform, version) {
   msiVersion(version);
   if (!specifications[platform]) throw new Error(`unsupported release platform: ${platform}`);
   const assets = specifications[platform].map(([directory, suffix, role]) => ({
     directory, extension: suffix, update: role === "update", feed: role === "feed",
-    name: role === "feed" ? suffix : `Winc-${version}-${platform}${suffix}`,
+    name: role === "feed" ? suffix : `obnote-${version}-${platform}${suffix}`,
   }));
   if (platform === "linux-x64" && /^\d+\.\d+\.\d+$/.test(version)) {
     assets.push({
@@ -45,8 +45,10 @@ export function requireFile(file) {
 }
 
 function collectReleaseAssets({ platform, version, bundle, out }) {
+  const hasUpdateKey = Boolean((process.env.WINC_UPDATE_PRIVATE_KEY ?? "").trim());
   const plan = [];
   for (const spec of releaseAssets(platform, version)) {
+    if (spec.feed && !hasUpdateKey) continue;
     const directory = join(bundle, spec.directory);
     const matches = existsSync(directory) ? readdirSync(directory).filter((name) => spec.feed ? name === spec.name : name.endsWith(spec.extension)) : [];
     if (matches.length !== 1 || matches[0] !== spec.name) throw new Error(`expected one ${spec.name} in ${directory}`);
